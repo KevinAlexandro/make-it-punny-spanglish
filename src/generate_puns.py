@@ -62,6 +62,7 @@ OUTPUT_COLUMNS = (
     "generated_pun",
     "model",
     "temperature",
+    "thinking_level",
     "prompt_version",
     "contains_pw",
     "error",
@@ -122,7 +123,8 @@ def load_completed_keys(
     for rec in deduped:
         key = (int(rec["pair_id"]), str(rec["method"]))
         has_error = bool(str(rec.get("error", "")).strip())
-        if not retry_errors or not has_error:
+        is_empty_pun = not str(rec.get("generated_pun", "")).strip()
+        if not retry_errors or (not has_error and not is_empty_pun):
             completed.add(key)
     return completed
 
@@ -330,6 +332,16 @@ def parse_args() -> argparse.Namespace:
         help="Sampling temperature locked across all methods (default: 0.7).",
     )
     parser.add_argument(
+        "--thinking-level",
+        type=str,
+        default=None,
+        help=(
+            "Optional thinking level override: min/low/med/hig/xhi, "
+            "MINIMAL/LOW/MEDIUM/HIGH/XHIGH, or 'none' for model default "
+            "(defaults to SpanglishPunGenerator default: MEDIUM)."
+        ),
+    )
+    parser.add_argument(
         "--delay",
         type=float,
         default=1.0,
@@ -382,6 +394,8 @@ def main() -> None:
     }
     if args.model:
         gen_kwargs["model_id"] = args.model
+    if args.thinking_level is not None:
+        gen_kwargs["thinking_config"] = args.thinking_level
 
     generator = SpanglishPunGenerator(**gen_kwargs)
     rows = df.to_dict(orient="records")

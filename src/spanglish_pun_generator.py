@@ -24,11 +24,18 @@ VALID_METHODS = (
     "subject_masked",
 )
 
+THINK_LEVELS = {
+    "min": "MINIMAL",
+    "low": "LOW",
+    "med": "MEDIUM",
+    "hig": "HIGH",
+    "xhi": "XHIGH"
+}
+
 
 class SpanglishPunGenerator:
     """Client wrapper for generating Spanglish puns across all 4 prompting methods."""
 
-    # ToDo - Thinking level should be considered?
     def __init__(
             self,
             templates: dict[str, Any],
@@ -39,9 +46,12 @@ class SpanglishPunGenerator:
             model_id: str = "gemini-3.5-flash-lite",
             temperature: float = 0.7,
             top_p: float = 0.95,
-            max_output_tokens: int = 200,
+            # max_output_tokens: int = 800, # 3.5.flash OK
+            # max_output_tokens: int = 4096, # 3.8 OK
+            max_output_tokens : int = 10000, # 1,048,576 hydrogen max output tokens
             api_key: str | None = None,
             dry_run: bool = False,
+            thinking_config: str | None = THINK_LEVELS["med"],
     ) -> None:
         self.templates = templates
         self.prompt_version = str(templates.get("version", "unknown"))
@@ -53,9 +63,27 @@ class SpanglishPunGenerator:
         self.dry_run = dry_run
         self.client = None
         self.gen_config = None
+        self.thinking_config = self._normalize_thinking_level(thinking_config)
 
         if not self.dry_run:
             self._init_client(api_key)
+
+    @staticmethod
+    def _normalize_thinking_level(level: str | None) -> str | None:
+        """Normalize shorthand ('med'), full name ('MEDIUM'), or None/'none'."""
+        if level is None:
+            return None
+        cleaned = str(level).strip()
+        if not cleaned or cleaned.lower() == "none":
+            return None
+        if cleaned.lower() in THINK_LEVELS:
+            return THINK_LEVELS[cleaned.lower()]
+        if cleaned.upper() in THINK_LEVELS.values():
+            return cleaned.upper()
+        raise ValueError(
+            f"Unknown thinking level '{level}'. Expected one of "
+            f"{list(THINK_LEVELS)} or {list(THINK_LEVELS.values())} (or None)."
+        )
 
     def _init_client(self, api_key: str | None) -> None:
         """Initialize the Google GenAI client using .env / environment variables."""
@@ -71,10 +99,16 @@ class SpanglishPunGenerator:
         from google.genai import types
 
         self.client = genai.Client(api_key=resolved_key)
+        thinking_cfg = (
+            types.ThinkingConfig(thinking_level=self.thinking_config)
+            if self.thinking_config
+            else None
+        )
         self.gen_config = types.GenerateContentConfig(
             temperature=self.temperature,
             top_p=self.top_p,
             max_output_tokens=self.max_output_tokens,
+            thinking_config=thinking_cfg,
         )
 
     @staticmethod
@@ -120,7 +154,7 @@ class SpanglishPunGenerator:
             self,
             prompt_text: str,
             max_retries: int = 4,
-            base_delay: float = 2.0,
+            base_delay: float = 5.0,
     ) -> tuple[str, str]:
         """Invoke the configured Gemini model and return (response_text, error_message)."""
         if self.dry_run or self.client is None:
@@ -143,7 +177,7 @@ class SpanglishPunGenerator:
 
         return "", last_error
 
-    def call_llm(self, prompt_text: str, max_retries: int = 4, base_delay: float = 2.0) -> str:
+    def call_llm(self, prompt_text: str, max_retries: int = 4, base_delay: float = 10.0) -> str:
         """Invoke the configured Gemini model with exponential backoff retries."""
         text, error = self._call_llm_with_status(
             prompt_text, max_retries=max_retries, base_delay=base_delay
@@ -206,6 +240,7 @@ class SpanglishPunGenerator:
             "generated_pun": generated_pun,
             "model": self.model_id,
             "temperature": self.temperature,
+            "thinking_level": self.thinking_config or "",
             "prompt_version": self.prompt_version,
             "contains_pw": contains_pw,
             "error": error,
