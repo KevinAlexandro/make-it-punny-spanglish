@@ -35,3 +35,7 @@ data/
 ├── 01_raw_data/      # Raw en_eswiki dump files
 └── 02_ipa_dicts/     # English and Spanish IPA pronunciation dictionaries
 ```
+
+
+## License
+This work is licensed under a [Creative Commons Attribution-NonCommercial 4.0 International License](https://creativecommons.org/licenses/by-nc/4.0/). See [LICENSE.md](./LICENSE.md) for the full text.
